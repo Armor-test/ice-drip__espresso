@@ -6,6 +6,7 @@ export default defineConfig({
     "unit/**/*.test.ts",
     "integration/**/*.test.ts",
     "e2e/**/*.test.ts",
+    "src/**/*.test.ts",
   ],
   testEnvironment: "node",
   resolve: {

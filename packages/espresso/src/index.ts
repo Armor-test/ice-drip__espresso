@@ -71,6 +71,12 @@ import {
   chacha20Poly1305Decrypt,
 } from "./cipher/chacha20-poly1305";
 import {
+  salsa20Encrypt,
+  salsa20Decrypt,
+  xsalsa20Encrypt,
+  xsalsa20Decrypt,
+} from "./cipher/salsa20";
+import {
   pkcs7Pad,
   pkcs7Unpad,
   zeroPad,
@@ -144,6 +150,10 @@ export {
   chacha20Decrypt,
   chacha20Poly1305Encrypt,
   chacha20Poly1305Decrypt,
+  salsa20Encrypt,
+  salsa20Decrypt,
+  xsalsa20Encrypt,
+  xsalsa20Decrypt,
   RIPEMD128,
   RIPEMD160,
   RIPEMD256,
