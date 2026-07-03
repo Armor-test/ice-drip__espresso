@@ -84,6 +84,7 @@ import {
   iso10126Unpad,
 } from "./cipher/padding";
 import { GHASH, ghash } from "./algo/cipher/gcm.algo";
+import { POLYVAL, polyval } from "./algo/cipher/gcm-siv.algo";
 import { aesGcmEncrypt, aesGcmDecrypt } from "./cipher/aes-gcm";
 
 export function randomBytes(n: number): Uint8Array {
@@ -171,6 +172,8 @@ export {
   hexParse,
   GHASH,
   ghash,
+  POLYVAL,
+  polyval,
   aesGcmEncrypt,
   aesGcmDecrypt,
 };
