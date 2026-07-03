@@ -86,6 +86,7 @@ import {
 import { GHASH, ghash } from "./algo/cipher/gcm.algo";
 import { POLYVAL, polyval } from "./algo/cipher/gcm-siv.algo";
 import { aesGcmEncrypt, aesGcmDecrypt } from "./cipher/aes-gcm";
+import { aesGcmSivEncrypt, aesGcmSivDecrypt } from "./cipher/aes-gcm-siv";
 
 export function randomBytes(n: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(n));
@@ -176,6 +177,8 @@ export {
   polyval,
   aesGcmEncrypt,
   aesGcmDecrypt,
+  aesGcmSivEncrypt,
+  aesGcmSivDecrypt,
 };
 export type {
   Algorithm,
