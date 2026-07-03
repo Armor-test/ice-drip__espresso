@@ -66,6 +66,7 @@ import { hmac } from "./hmac";
 import { pbkdf2 } from "./kdf/pbkdf2";
 import { encrypt, decrypt } from "./cipher";
 import { chacha20Encrypt, chacha20Decrypt } from "./cipher/chacha20";
+import { xchacha20Encrypt, xchacha20Decrypt } from "./cipher/xchacha20";
 import {
   chacha20Poly1305Encrypt,
   chacha20Poly1305Decrypt,
@@ -148,6 +149,8 @@ export {
   RC4Drop,
   chacha20Encrypt,
   chacha20Decrypt,
+  xchacha20Encrypt,
+  xchacha20Decrypt,
   chacha20Poly1305Encrypt,
   chacha20Poly1305Decrypt,
   salsa20Encrypt,

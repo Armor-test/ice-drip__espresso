@@ -8,6 +8,7 @@ import { blowfishEncrypt, blowfishDecrypt } from "./blowfish";
 import { rc4Encrypt, rc4Decrypt, rc4DropEncrypt, rc4DropDecrypt } from "./rc4";
 import { seedEncrypt, seedDecrypt } from "./seed";
 import { chacha20Encrypt, chacha20Decrypt } from "./chacha20";
+import { xchacha20Encrypt, xchacha20Decrypt } from "./xchacha20";
 import { chacha20Poly1305Encrypt, chacha20Poly1305Decrypt } from "./chacha20-poly1305";
 import { RabbitAlgo } from "../algo/cipher/rabbit.algo";
 import { RabbitLegacyAlgo } from "../algo/cipher/rabbit-legacy.algo";
