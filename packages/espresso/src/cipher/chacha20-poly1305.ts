@@ -26,7 +26,8 @@ export function chacha20Poly1305Encrypt(
   const poly1305Key = derivePoly1305Key(keyWordArray, ivWordArray);
 
   // Step 2: Encrypt plaintext using ChaCha20 with counter=1
-  const cipher = new ChaCha20Algo(1, keyWordArray, { iv: ivWordArray });
+  // RFC 8439 §2.8: payload encryption starts at counter 1 because counter 0 produced the OTK
+  const cipher = new ChaCha20Algo(1, keyWordArray, { iv: ivWordArray, counter: 1 } as any);
   const dataWordArray = uint8ArrayToWordArray(data);
   const ciphertext = cipher.finalize(dataWordArray);
   const ciphertextBytes = wordArrayToUint8Array(ciphertext);
@@ -140,7 +141,8 @@ export function chacha20Poly1305Decrypt(
   }
 
   // Step 3: Decrypt ciphertext using ChaCha20 with counter=1
-  const cipher = new ChaCha20Algo(1, keyWordArray, { iv: ivWordArray });
+  // RFC 8439 §2.8: payload decryption starts at counter 1 because counter 0 produced the OTK
+  const cipher = new ChaCha20Algo(1, keyWordArray, { iv: ivWordArray, counter: 1 } as any);
   const ciphertextWordArray = uint8ArrayToWordArray(ciphertextBytes);
   const plaintext = cipher.finalize(ciphertextWordArray);
   return wordArrayToUint8Array(plaintext);
@@ -148,8 +150,9 @@ export function chacha20Poly1305Decrypt(
 
 function derivePoly1305Key(key: WordArray, iv: WordArray): WordArray {
   const cipher = new ChaCha20Algo(1, key, { iv });
-  // Process 64 bytes (two blocks) to get the Poly1305 key
-  const zeros = new WordArray([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 64);
+  // Process 32 bytes (one block) to get the Poly1305 key
+  // RFC 8439 §2.6: poly1305_key_gen returns block[0..31]
+  const zeros = new WordArray([0, 0, 0, 0, 0, 0, 0, 0], 32);
   const result = cipher.finalize(zeros);
   // Return only the first 32 bytes for Poly1305
   return new WordArray(result.words.slice(0, 8), 32);

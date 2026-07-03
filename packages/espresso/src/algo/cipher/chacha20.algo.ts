@@ -22,14 +22,34 @@ export class ChaCha20Algo extends StreamCipher {
     const iv = this.cfg.iv;
     const ivWords = iv ? iv.words : [0, 0, 0];
 
-    this.counter = 0;
+    // Swap endianness for key words (WordArray stores big-endian, ChaCha20 expects little-endian)
+    const key0 = this.swapEndian(keyWords[0] || 0);
+    const key1 = this.swapEndian(keyWords[1] || 0);
+    const key2 = this.swapEndian(keyWords[2] || 0);
+    const key3 = this.swapEndian(keyWords[3] || 0);
+    const key4 = this.swapEndian(keyWords[4] || 0);
+    const key5 = this.swapEndian(keyWords[5] || 0);
+    const key6 = this.swapEndian(keyWords[6] || 0);
+    const key7 = this.swapEndian(keyWords[7] || 0);
+
+    // Swap endianness for IV words
+    const iv0 = this.swapEndian(ivWords[0] || 0);
+    const iv1 = this.swapEndian(ivWords[1] || 0);
+    const iv2 = this.swapEndian(ivWords[2] || 0);
+
+    // Initial counter (default 0, can be overridden via cfg.counter)
+    this.counter = (this.cfg as any).counter || 0;
     this.state = [
       0x6170_7865, 0x3320_646e, 0x7962_2d32, 0x6b20_6574,
-      keyWords[0], keyWords[1], keyWords[2], keyWords[3],
-      keyWords[4], keyWords[5], keyWords[6], keyWords[7],
+      key0, key1, key2, key3,
+      key4, key5, key6, key7,
       this.counter,
-      ivWords[0] || 0, ivWords[1] || 0, ivWords[2] || 0,
+      iv0, iv1, iv2,
     ];
+  }
+
+  private swapEndian(word: number): number {
+    return ((word << 24) | ((word << 8) & 0xff0000) | ((word >>> 8) & 0xff00) | (word >>> 24)) >>> 0;
   }
 
   private quarterRound(
@@ -92,8 +112,10 @@ export class ChaCha20Algo extends StreamCipher {
   doProcessBlock(M: number[], offset: number): void {
     const keystream = this.blockFunction();
 
+    // Swap endianness of keystream words before XOR (keystream is little-endian, M is big-endian)
     for (let i = 0; i < 16; i++) {
-      M[offset + i] ^= keystream[i];
+      const keystreamBE = this.swapEndian(keystream[i]);
+      M[offset + i] ^= keystreamBE;
     }
 
     this.counter++;
