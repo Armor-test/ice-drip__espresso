@@ -83,6 +83,7 @@ import {
   iso10126Pad,
   iso10126Unpad,
 } from "./cipher/padding";
+import { GHASH, ghash } from "./algo/cipher/gcm.algo";
 
 export function randomBytes(n: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(n));
@@ -167,6 +168,8 @@ export {
   openSSLParse,
   hexFormat,
   hexParse,
+  GHASH,
+  ghash,
 };
 export type {
   Algorithm,
