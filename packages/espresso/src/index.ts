@@ -84,6 +84,7 @@ import {
   iso10126Unpad,
 } from "./cipher/padding";
 import { GHASH, ghash } from "./algo/cipher/gcm.algo";
+import { aesGcmEncrypt, aesGcmDecrypt } from "./cipher/aes-gcm";
 
 export function randomBytes(n: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(n));
@@ -170,6 +171,8 @@ export {
   hexParse,
   GHASH,
   ghash,
+  aesGcmEncrypt,
+  aesGcmDecrypt,
 };
 export type {
   Algorithm,
