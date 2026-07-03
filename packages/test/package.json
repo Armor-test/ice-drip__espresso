@@ -9,12 +9,15 @@
   "main": "index.js",
   "scripts": {
     "test": "rstest",
-    "test:unit": "rstest run src/unit",
-    "test:compat": "rstest run src/compat",
-    "test:nist": "rstest run src/compat/aes.compat.test.ts"
+    "test:unit": "rstest run unit",
+    "test:integration": "rstest run integration",
+    "test:e2e": "rstest run e2e",
+    "test:cryptojs": "rstest run e2e/cryptojs",
+    "test:noble": "rstest run e2e/noble"
   },
   "devDependencies": {
     "@kaffee/espresso": "workspace:^",
+    "@noble/ciphers": "^2.2.0",
     "@rstest/core": "^0.10.6",
     "@types/crypto-js": "^4.2.2",
     "crypto-js": "^4.2.0",
