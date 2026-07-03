@@ -65,6 +65,11 @@ import { hash } from "./hash";
 import { hmac } from "./hmac";
 import { pbkdf2 } from "./kdf/pbkdf2";
 import { encrypt, decrypt } from "./cipher";
+import { chacha20Encrypt, chacha20Decrypt } from "./cipher/chacha20";
+import {
+  chacha20Poly1305Encrypt,
+  chacha20Poly1305Decrypt,
+} from "./cipher/chacha20-poly1305";
 import {
   pkcs7Pad,
   pkcs7Unpad,
@@ -131,6 +136,10 @@ export {
   RabbitLegacy,
   RC4,
   RC4Drop,
+  chacha20Encrypt,
+  chacha20Decrypt,
+  chacha20Poly1305Encrypt,
+  chacha20Poly1305Decrypt,
   RIPEMD128,
   RIPEMD160,
   RIPEMD256,
