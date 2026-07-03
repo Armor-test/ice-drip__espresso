@@ -66,11 +66,11 @@ function hchacha20(key: Uint8Array, input: Uint8Array): Uint8Array {
     quarterRound(working, 3, 4, 9, 14);
   }
   
-  // Output: state[0..3] || state[12..15]
+  // Output: state[0..3] || state[12..15] (after adding original state)
   const output = new Uint8Array(32);
   for (let i = 0; i < 4; i++) {
-    writeLE32(output, i * 4, working[i]);
-    writeLE32(output, 16 + i * 4, working[12 + i]);
+    writeLE32(output, i * 4, (working[i] + state[i]) | 0);
+    writeLE32(output, 16 + i * 4, (working[12 + i] + state[12 + i]) | 0);
   }
   
   return output;
