@@ -35,6 +35,7 @@ export interface CipherOptions {
   mode?: BlockMode;
   padding?: Padding;
   iv?: Uint8Array | string;
+  aad?: Uint8Array | string;
   outputEncoding?: Encoding;
 }
 
