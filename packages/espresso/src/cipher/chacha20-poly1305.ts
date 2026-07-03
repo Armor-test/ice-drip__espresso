@@ -45,12 +45,12 @@ export function chacha20Poly1305Encrypt(
   // Pad AAD and ciphertext to 16-byte boundaries with zeros
   const aadPadLen = (16 - (aad ? aad.length : 0) % 16) % 16;
   if (aadPadLen > 0) {
-    mac.update(new WordArray(new Array(aadPadLen / 4).fill(0), aadPadLen));
+    mac.update(new WordArray(new Array(Math.ceil(aadPadLen / 4)).fill(0), aadPadLen));
   }
 
   const ctPadLen = (16 - (ciphertextBytes.length % 16)) % 16;
   if (ctPadLen > 0) {
-    mac.update(new WordArray(new Array(ctPadLen / 4).fill(0), ctPadLen));
+    mac.update(new WordArray(new Array(Math.ceil(ctPadLen / 4)).fill(0), ctPadLen));
   }
 
   // Encode lengths as 8-byte little-endian
@@ -115,12 +115,12 @@ export function chacha20Poly1305Decrypt(
   // Pad AAD and ciphertext to 16-byte boundaries with zeros
   const aadPadLen = (16 - (aad ? aad.length : 0) % 16) % 16;
   if (aadPadLen > 0) {
-    mac.update(new WordArray(new Array(aadPadLen / 4).fill(0), aadPadLen));
+    mac.update(new WordArray(new Array(Math.ceil(aadPadLen / 4)).fill(0), aadPadLen));
   }
 
   const ctPadLen = (16 - (ciphertextBytes.length % 16)) % 16;
   if (ctPadLen > 0) {
-    mac.update(new WordArray(new Array(ctPadLen / 4).fill(0), ctPadLen));
+    mac.update(new WordArray(new Array(Math.ceil(ctPadLen / 4)).fill(0), ctPadLen));
   }
 
   // Encode lengths as 8-byte little-endian
