@@ -7,7 +7,9 @@ export type Algorithm =
   | "rc4-drop"
   | "rabbit"
   | "rabbit-legacy"
-  | "seed";
+  | "seed"
+  | "chacha20"
+  | "chacha20-poly1305";
 
 export type HashAlgorithm =
   | "md4"
