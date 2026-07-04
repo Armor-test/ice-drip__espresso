@@ -50,10 +50,7 @@ export class GHASH {
   update(data: Uint8Array): void {
     let offset = 0;
 
-    // Flush any leftover bytes from a previous incomplete block.
-    // This can only happen if a prior update() call was interrupted mid-block,
-    // which doesn't occur in normal GCM usage (each update() processes its
-    // partial trailing block immediately below).
+    // Flush any leftover bytes from a previous incomplete block
     if (this.bufferLen > 0) {
       const remaining = BLOCK_SIZE - this.bufferLen;
       const take = Math.min(remaining, data.length);
