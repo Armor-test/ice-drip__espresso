@@ -280,7 +280,7 @@ export function aesEncrypt(data: Uint8Array, key: Uint8Array, opts: CipherOption
 
   const result = new Uint8Array(padded.length);
   const block = new Uint8Array(16);
-  let prevBlock = iv ?? new Uint8Array(16);
+  let prevBlock = iv ? new Uint8Array(iv) : new Uint8Array(16);
 
   for (let i = 0; i < padded.length; i += 16) {
     const currentBlock = padded.slice(i, i + 16);
@@ -296,6 +296,14 @@ export function aesEncrypt(data: Uint8Array, key: Uint8Array, opts: CipherOption
       block.set(currentBlock);
       encryptBlock(block, keySchedule, nRounds);
       result.set(block, i);
+    } else if (mode === "ctr") {
+      block.set(prevBlock);
+      encryptBlock(block, keySchedule, nRounds);
+      const remaining = Math.min(16, padded.length - i);
+      for (let j = 0; j < remaining; j++) {
+        result[i + j] = currentBlock[j] ^ block[j];
+      }
+      incrementCounter(prevBlock);
     }
   }
 
@@ -303,14 +311,14 @@ export function aesEncrypt(data: Uint8Array, key: Uint8Array, opts: CipherOption
 }
 
 export function aesDecrypt(data: Uint8Array, key: Uint8Array, opts: CipherOptions): Uint8Array {
-  const { invKeySchedule, nRounds } = expandKey(key);
+  const { keySchedule, invKeySchedule, nRounds } = expandKey(key);
   const mode = opts.mode ?? "cbc";
   const iv = typeof opts.iv === "string" ? hexToBytes(opts.iv) : opts.iv;
   const padding = opts.padding ?? "pkcs7";
 
   const result = new Uint8Array(data.length);
   const block = new Uint8Array(16);
-  let prevBlock = iv ?? new Uint8Array(16);
+  let prevBlock = iv ? new Uint8Array(iv) : new Uint8Array(16);
 
   for (let i = 0; i < data.length; i += 16) {
     const currentBlock = data.slice(i, i + 16);
@@ -326,6 +334,14 @@ export function aesDecrypt(data: Uint8Array, key: Uint8Array, opts: CipherOption
       block.set(currentBlock);
       decryptBlock(block, invKeySchedule, nRounds);
       result.set(block, i);
+    } else if (mode === "ctr") {
+      block.set(prevBlock);
+      encryptBlock(block, keySchedule, nRounds);
+      const remaining = Math.min(16, data.length - i);
+      for (let j = 0; j < remaining; j++) {
+        result[i + j] = currentBlock[j] ^ block[j];
+      }
+      incrementCounter(prevBlock);
     }
   }
 
@@ -333,6 +349,13 @@ export function aesDecrypt(data: Uint8Array, key: Uint8Array, opts: CipherOption
     return pkcs7Unpad(result);
   }
   return result;
+}
+
+function incrementCounter(counter: Uint8Array): void {
+  for (let i = counter.length - 1; i >= 0; i--) {
+    counter[i]++;
+    if (counter[i] !== 0) break;
+  }
 }
 
 function hexToBytes(hex: string): Uint8Array {
