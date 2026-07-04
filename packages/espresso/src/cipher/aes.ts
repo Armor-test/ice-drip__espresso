@@ -304,6 +304,16 @@ export function aesEncrypt(data: Uint8Array, key: Uint8Array, opts: CipherOption
         result[i + j] = currentBlock[j] ^ block[j];
       }
       incrementCounter(prevBlock);
+    } else if (mode === "cfb") {
+      block.set(prevBlock);
+      encryptBlock(block, keySchedule, nRounds);
+      const remaining = Math.min(16, padded.length - i);
+      for (let j = 0; j < remaining; j++) {
+        result[i + j] = currentBlock[j] ^ block[j];
+      }
+      for (let j = 0; j < 16; j++) {
+        prevBlock[j] = result[i + j];
+      }
     }
   }
 
@@ -342,6 +352,16 @@ export function aesDecrypt(data: Uint8Array, key: Uint8Array, opts: CipherOption
         result[i + j] = currentBlock[j] ^ block[j];
       }
       incrementCounter(prevBlock);
+    } else if (mode === "cfb") {
+      block.set(prevBlock);
+      encryptBlock(block, keySchedule, nRounds);
+      const remaining = Math.min(16, data.length - i);
+      for (let j = 0; j < remaining; j++) {
+        result[i + j] = currentBlock[j] ^ block[j];
+      }
+      for (let j = 0; j < 16; j++) {
+        prevBlock[j] = currentBlock[j];
+      }
     }
   }
 
