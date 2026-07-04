@@ -7,6 +7,9 @@ import { tripleDesEncrypt, tripleDesDecrypt } from "./triple-des";
 import { blowfishEncrypt, blowfishDecrypt } from "./blowfish";
 import { rc4Encrypt, rc4Decrypt, rc4DropEncrypt, rc4DropDecrypt } from "./rc4";
 import { seedEncrypt, seedDecrypt } from "./seed";
+import { chacha20Encrypt, chacha20Decrypt } from "./chacha20";
+import { xchacha20Encrypt, xchacha20Decrypt } from "./xchacha20";
+import { chacha20Poly1305Encrypt, chacha20Poly1305Decrypt } from "./chacha20-poly1305";
 import { RabbitAlgo } from "../algo/cipher/rabbit.algo";
 import { RabbitLegacyAlgo } from "../algo/cipher/rabbit-legacy.algo";
 import { WordArray } from "../core/word-array";
@@ -64,6 +67,35 @@ export function encrypt(
     case "seed":
       result = seedEncrypt(msgBytes, keyBytes, opts);
       break;
+    case "chacha20": {
+      const chacha20Iv = opts.iv
+        ? typeof opts.iv === "string"
+          ? hexDecode(opts.iv)
+          : opts.iv
+        : undefined;
+      if (!chacha20Iv || chacha20Iv.length < 12) {
+        throw new Error("ChaCha20 requires a 12-byte IV");
+      }
+      result = chacha20Encrypt(msgBytes, keyBytes, chacha20Iv);
+      break;
+    }
+    case "chacha20-poly1305": {
+      const chacha20poly1305Iv = opts.iv
+        ? typeof opts.iv === "string"
+          ? hexDecode(opts.iv)
+          : opts.iv
+        : undefined;
+      if (!chacha20poly1305Iv || chacha20poly1305Iv.length < 12) {
+        throw new Error("ChaCha20-Poly1305 requires a 12-byte IV");
+      }
+      const aad = opts.aad
+        ? typeof opts.aad === "string"
+          ? utf8Encode(opts.aad)
+          : opts.aad
+        : undefined;
+      result = chacha20Poly1305Encrypt(msgBytes, keyBytes, chacha20poly1305Iv, aad);
+      break;
+    }
     default:
       throw new Error(`Unsupported algorithm: ${algorithm}`);
   }
@@ -125,6 +157,35 @@ export function decrypt(
     case "seed":
       result = seedDecrypt(ctBytes, keyBytes, opts);
       break;
+    case "chacha20": {
+      const chacha20Iv = opts.iv
+        ? typeof opts.iv === "string"
+          ? hexDecode(opts.iv)
+          : opts.iv
+        : undefined;
+      if (!chacha20Iv || chacha20Iv.length < 12) {
+        throw new Error("ChaCha20 requires a 12-byte IV");
+      }
+      result = chacha20Decrypt(ctBytes, keyBytes, chacha20Iv);
+      break;
+    }
+    case "chacha20-poly1305": {
+      const chacha20poly1305Iv = opts.iv
+        ? typeof opts.iv === "string"
+          ? hexDecode(opts.iv)
+          : opts.iv
+        : undefined;
+      if (!chacha20poly1305Iv || chacha20poly1305Iv.length < 12) {
+        throw new Error("ChaCha20-Poly1305 requires a 12-byte IV");
+      }
+      const aad = opts.aad
+        ? typeof opts.aad === "string"
+          ? utf8Encode(opts.aad)
+          : opts.aad
+        : undefined;
+      result = chacha20Poly1305Decrypt(ctBytes, keyBytes, chacha20poly1305Iv, aad);
+      break;
+    }
     default:
       throw new Error(`Unsupported algorithm: ${algorithm}`);
   }

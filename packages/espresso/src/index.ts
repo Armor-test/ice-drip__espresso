@@ -65,6 +65,18 @@ import { hash } from "./hash";
 import { hmac } from "./hmac";
 import { pbkdf2 } from "./kdf/pbkdf2";
 import { encrypt, decrypt } from "./cipher";
+import { chacha20Encrypt, chacha20Decrypt } from "./cipher/chacha20";
+import { xchacha20Encrypt, xchacha20Decrypt } from "./cipher/xchacha20";
+import {
+  chacha20Poly1305Encrypt,
+  chacha20Poly1305Decrypt,
+} from "./cipher/chacha20-poly1305";
+import {
+  salsa20Encrypt,
+  salsa20Decrypt,
+  xsalsa20Encrypt,
+  xsalsa20Decrypt,
+} from "./cipher/salsa20";
 import {
   pkcs7Pad,
   pkcs7Unpad,
@@ -78,6 +90,10 @@ import {
   iso10126Pad,
   iso10126Unpad,
 } from "./cipher/padding";
+import { GHASH, ghash } from "./algo/cipher/gcm.algo";
+import { POLYVAL, polyval } from "./algo/cipher/gcm-siv.algo";
+import { aesGcmEncrypt, aesGcmDecrypt } from "./cipher/aes-gcm";
+import { aesGcmSivEncrypt, aesGcmSivDecrypt } from "./cipher/aes-gcm-siv";
 
 export function randomBytes(n: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(n));
@@ -131,6 +147,16 @@ export {
   RabbitLegacy,
   RC4,
   RC4Drop,
+  chacha20Encrypt,
+  chacha20Decrypt,
+  xchacha20Encrypt,
+  xchacha20Decrypt,
+  chacha20Poly1305Encrypt,
+  chacha20Poly1305Decrypt,
+  salsa20Encrypt,
+  salsa20Decrypt,
+  xsalsa20Encrypt,
+  xsalsa20Decrypt,
   RIPEMD128,
   RIPEMD160,
   RIPEMD256,
@@ -158,6 +184,14 @@ export {
   openSSLParse,
   hexFormat,
   hexParse,
+  GHASH,
+  ghash,
+  POLYVAL,
+  polyval,
+  aesGcmEncrypt,
+  aesGcmDecrypt,
+  aesGcmSivEncrypt,
+  aesGcmSivDecrypt,
 };
 export type {
   Algorithm,

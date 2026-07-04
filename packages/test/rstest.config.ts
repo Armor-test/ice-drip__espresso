@@ -2,7 +2,12 @@ import { defineConfig } from "@rstest/core";
 
 export default defineConfig({
   globals: true,
-  include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+  include: [
+    "unit/**/*.test.ts",
+    "integration/**/*.test.ts",
+    "e2e/**/*.test.ts",
+    "src/**/*.test.ts",
+  ],
   testEnvironment: "node",
   resolve: {
     alias: {
