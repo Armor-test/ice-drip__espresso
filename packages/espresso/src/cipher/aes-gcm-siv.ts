@@ -3,14 +3,9 @@ import { POLYVAL } from "../algo/cipher/gcm-siv.algo";
 const BLOCK_SIZE = 16;
 const TAG_LENGTH = 16;
 
-// --- Raw AES-ECB (same pattern as aes-gcm.ts for self-containment) ---
+// --- AES S-box (endianness-agnostic byte substitution) ---
 
 const SBOX: number[] = [];
-const SUB_MIX_0: number[] = [];
-const SUB_MIX_1: number[] = [];
-const SUB_MIX_2: number[] = [];
-const SUB_MIX_3: number[] = [];
-
 const d: number[] = [];
 for (let i = 0; i < 256; i++) {
   d[i] = i < 128 ? i << 1 : (i << 1) ^ 0x11b;
@@ -27,12 +22,6 @@ for (let i = 0; i < 256; i++) {
   const x4 = d[x2];
   const x8 = d[x4];
 
-  let t = (d[sx] * 0x101) ^ (sx * 0x1010100);
-  SUB_MIX_0[x] = (t << 24) | (t >>> 8);
-  SUB_MIX_1[x] = (t << 16) | (t >>> 16);
-  SUB_MIX_2[x] = (t << 8) | (t >>> 24);
-  SUB_MIX_3[x] = t;
-
   if (!x) {
     x = xi = 1;
   } else {
@@ -41,153 +30,192 @@ for (let i = 0; i < 256; i++) {
   }
 }
 
-const RCON = [0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
+// --- LE T-tables for AES encryption (matching noble-ciphers) ---
+// These use LE word packing: byte 0 of block → LSB of s0
 
-function expandKey(key: Uint8Array): number[] {
-  const nk = key.length / 4;
-  const nRounds = nk + 6;
-  const keyWords: number[] = [];
-  for (let i = 0; i < nk; i++) {
-    keyWords[i] =
-      (key[i * 4] << 24) | (key[i * 4 + 1] << 16) | (key[i * 4 + 2] << 8) | key[i * 4 + 3];
-  }
-  const ksRows = (nRounds + 1) * 4;
-  const keySchedule: number[] = [];
-  let t: number;
-  for (let ksRow = 0; ksRow < ksRows; ksRow++) {
-    if (ksRow < nk) {
-      keySchedule[ksRow] = keyWords[ksRow];
-    } else {
-      t = keySchedule[ksRow - 1];
-      if (!(ksRow % nk)) {
-        t = (t << 8) | (t >>> 24);
-        t =
-          (SBOX[t >>> 24] << 24) |
-          (SBOX[(t >>> 16) & 0xff] << 16) |
-          (SBOX[(t >>> 8) & 0xff] << 8) |
-          SBOX[t & 0xff];
-        t ^= RCON[(ksRow / nk) | 0] << 24;
-      } else if (nk > 6 && ksRow % nk === 4) {
-        t =
-          (SBOX[t >>> 24] << 24) |
-          (SBOX[(t >>> 16) & 0xff] << 16) |
-          (SBOX[(t >>> 8) & 0xff] << 8) |
-          SBOX[t & 0xff];
-      }
-      keySchedule[ksRow] = keySchedule[ksRow - nk] ^ t;
-    }
-  }
-  return keySchedule;
+const LE_T01 = new Uint32Array(256 * 256);
+const LE_T23 = new Uint32Array(256 * 256);
+const LE_SBOX2 = new Uint16Array(256 * 256);
+
+// Build single-column T-tables first
+const T0 = new Uint32Array(256);
+const T1 = new Uint32Array(256);
+const T2 = new Uint32Array(256);
+const T3 = new Uint32Array(256);
+
+function mul2(n: number): number {
+  return (n << 1) ^ (0x11b & -(n >> 7));
 }
 
-function aesEncryptBlock(
-  block: Uint8Array,
-  keySchedule: number[],
-  nRounds: number,
-): void {
-  const s0 =
-    ((block[0] << 24) | (block[1] << 16) | (block[2] << 8) | block[3]) ^ keySchedule[0];
-  const s1 =
-    ((block[4] << 24) | (block[5] << 16) | (block[6] << 8) | block[7]) ^ keySchedule[1];
-  const s2 =
-    ((block[8] << 24) | (block[9] << 16) | (block[10] << 8) | block[11]) ^ keySchedule[2];
-  const s3 =
-    ((block[12] << 24) | (block[13] << 16) | (block[14] << 8) | block[15]) ^ keySchedule[3];
+function mul(a: number, b: number): number {
+  let res = 0;
+  for (; b > 0; b >>= 1) {
+    res ^= a & -(b & 1);
+    a = mul2(a);
+  }
+  return res;
+}
 
-  let a = s0, b = s1, c = s2, e = s3;
-  let ksRow = 4;
+// Build base T-table entries (MixColumns only)
+const T0base = new Uint32Array(256);
+const T1base = new Uint32Array(256);
+const T2base = new Uint32Array(256);
+const T3base = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  T0base[i] = ((mul(i, 3) << 24) | (i << 16) | (i << 8) | mul(i, 2)) >>> 0;
+  T1base[i] = (T0base[i] << 8) | (T0base[i] >>> 24);
+  T2base[i] = (T0base[i] << 16) | (T0base[i] >>> 16);
+  T3base[i] = (T0base[i] << 24) | (T0base[i] >>> 8);
+}
 
-  for (let round = 1; round < nRounds; round++) {
-    const t0 =
-      SUB_MIX_0[a >>> 24] ^
-      SUB_MIX_1[(b >>> 16) & 0xff] ^
-      SUB_MIX_2[(c >>> 8) & 0xff] ^
-      SUB_MIX_3[e & 0xff] ^
-      keySchedule[ksRow++];
-    const t1 =
-      SUB_MIX_0[b >>> 24] ^
-      SUB_MIX_1[(c >>> 16) & 0xff] ^
-      SUB_MIX_2[(e >>> 8) & 0xff] ^
-      SUB_MIX_3[a & 0xff] ^
-      keySchedule[ksRow++];
-    const t2 =
-      SUB_MIX_0[c >>> 24] ^
-      SUB_MIX_1[(e >>> 16) & 0xff] ^
-      SUB_MIX_2[(a >>> 8) & 0xff] ^
-      SUB_MIX_3[b & 0xff] ^
-      keySchedule[ksRow++];
-    const t3 =
-      SUB_MIX_0[e >>> 24] ^
-      SUB_MIX_1[(a >>> 16) & 0xff] ^
-      SUB_MIX_2[(b >>> 8) & 0xff] ^
-      SUB_MIX_3[c & 0xff] ^
-      keySchedule[ksRow++];
-    a = t0;
-    b = t1;
-    c = t2;
-    e = t3;
+// Pre-merged T-tables with SubBytes baked in (matching noble-ciphers)
+// Index by raw byte, but look up S-box value first, then MixColumns
+for (let i = 0; i < 256; i++) {
+  for (let j = 0; j < 256; j++) {
+    const idx = i * 256 + j;
+    LE_T01[idx] = (T0base[SBOX[i]] ^ T1base[SBOX[j]]) >>> 0;
+    LE_T23[idx] = (T2base[SBOX[i]] ^ T3base[SBOX[j]]) >>> 0;
+    LE_SBOX2[idx] = (SBOX[i] << 8) | SBOX[j];
+  }
+}
+
+const xPowers = new Uint8Array(16);
+for (let i = 0, xp = 1; i < 16; i++, xp = mul2(xp)) xPowers[i] = xp;
+
+// --- LE AES key expansion (matching noble-ciphers expandKeyLE) ---
+
+const rotr32_8 = (n: number): number => ((n << 24) | (n >>> 8)) >>> 0;
+
+function applySbox(s0: number, s1: number, s2: number, s3: number): number {
+  return (
+    LE_SBOX2[(s0 & 0xff) | (s1 & 0xff00)] |
+    (LE_SBOX2[((s2 >>> 16) & 0xff) | ((s3 >>> 16) & 0xff00)] << 16)
+  ) >>> 0;
+}
+
+function expandKeyLE(key: Uint8Array): Uint32Array {
+  const len = key.length;
+  const Nk = len / 4;
+  // Copy key bytes into LE u32 words
+  const k32 = new Uint32Array(Nk);
+  for (let i = 0; i < Nk; i++) {
+    k32[i] =
+      (key[i * 4]) |
+      (key[i * 4 + 1] << 8) |
+      (key[i * 4 + 2] << 16) |
+      (key[i * 4 + 3] << 24);
+  }
+  const xk = new Uint32Array(len + 28);
+  xk.set(k32);
+  for (let i = Nk; i < xk.length; i++) {
+    let t = xk[i - 1];
+    if (i % Nk === 0) {
+      t = applySbox(rotr32_8(t), rotr32_8(t), rotr32_8(t), rotr32_8(t)) ^ xPowers[i / Nk - 1];
+    } else if (Nk > 6 && i % Nk === 4) {
+      t = applySbox(t, t, t, t);
+    }
+    xk[i] = (xk[i - Nk] ^ t) >>> 0;
+  }
+  return xk;
+}
+
+// --- LE AES block encrypt (matching noble-ciphers encrypt) ---
+
+function apply0123(
+  s0: number, s1: number, s2: number, s3: number,
+): number {
+  return (
+    LE_T01[((s0 << 8) & 0xff00) | ((s1 >>> 8) & 0xff)] ^
+    LE_T23[((s2 >>> 8) & 0xff00) | ((s3 >>> 24) & 0xff)]
+  ) >>> 0;
+}
+
+function encryptLE(
+  xk: Uint32Array,
+  s0: number, s1: number, s2: number, s3: number,
+): { s0: number; s1: number; s2: number; s3: number } {
+  let k = 0;
+  s0 = (s0 ^ xk[k++]) >>> 0;
+  s1 = (s1 ^ xk[k++]) >>> 0;
+  s2 = (s2 ^ xk[k++]) >>> 0;
+  s3 = (s3 ^ xk[k++]) >>> 0;
+
+  const rounds = xk.length / 4 - 2;
+  for (let i = 0; i < rounds; i++) {
+    const t0 = (xk[k++] ^ apply0123(s0, s1, s2, s3)) >>> 0;
+    const t1 = (xk[k++] ^ apply0123(s1, s2, s3, s0)) >>> 0;
+    const t2 = (xk[k++] ^ apply0123(s2, s3, s0, s1)) >>> 0;
+    const t3 = (xk[k++] ^ apply0123(s3, s0, s1, s2)) >>> 0;
+    s0 = t0; s1 = t1; s2 = t2; s3 = t3;
   }
 
-  const u0 =
-    ((SBOX[a >>> 24] << 24) |
-      (SBOX[(b >>> 16) & 0xff] << 16) |
-      (SBOX[(c >>> 8) & 0xff] << 8) |
-      SBOX[e & 0xff]) ^
-    keySchedule[ksRow++];
-  const u1 =
-    ((SBOX[b >>> 24] << 24) |
-      (SBOX[(c >>> 16) & 0xff] << 16) |
-      (SBOX[(e >>> 8) & 0xff] << 8) |
-      SBOX[a & 0xff]) ^
-    keySchedule[ksRow++];
-  const u2 =
-    ((SBOX[c >>> 24] << 24) |
-      (SBOX[(e >>> 16) & 0xff] << 16) |
-      (SBOX[(a >>> 8) & 0xff] << 8) |
-      SBOX[b & 0xff]) ^
-    keySchedule[ksRow++];
-  const u3 =
-    ((SBOX[e >>> 24] << 24) |
-      (SBOX[(a >>> 16) & 0xff] << 16) |
-      (SBOX[(b >>> 8) & 0xff] << 8) |
-      SBOX[c & 0xff]) ^
-    keySchedule[ksRow];
+  // Final round (SubBytes + ShiftRows only, no MixColumns)
+  const t0 = (xk[k++] ^ applySbox(s0, s1, s2, s3)) >>> 0;
+  const t1 = (xk[k++] ^ applySbox(s1, s2, s3, s0)) >>> 0;
+  const t2 = (xk[k++] ^ applySbox(s2, s3, s0, s1)) >>> 0;
+  const t3 = (xk[k++] ^ applySbox(s3, s0, s1, s2)) >>> 0;
+  return { s0: t0, s1: t1, s2: t2, s3: t3 };
+}
 
-  block[0] = (u0 >>> 24) & 0xff;
-  block[1] = (u0 >>> 16) & 0xff;
-  block[2] = (u0 >>> 8) & 0xff;
-  block[3] = u0 & 0xff;
-  block[4] = (u1 >>> 24) & 0xff;
-  block[5] = (u1 >>> 16) & 0xff;
-  block[6] = (u1 >>> 8) & 0xff;
-  block[7] = u1 & 0xff;
-  block[8] = (u2 >>> 24) & 0xff;
-  block[9] = (u2 >>> 16) & 0xff;
-  block[10] = (u2 >>> 8) & 0xff;
-  block[11] = u2 & 0xff;
-  block[12] = (u3 >>> 24) & 0xff;
-  block[13] = (u3 >>> 16) & 0xff;
-  block[14] = (u3 >>> 8) & 0xff;
-  block[15] = u3 & 0xff;
+// --- LE CTR mode (matching noble-ciphers ctr32 with isLE=true) ---
+
+function ctr32LE(
+  xk: Uint32Array,
+  counter: Uint8Array,
+  src: Uint8Array,
+): Uint8Array {
+  const dst = new Uint8Array(src.length);
+  const c32 = new Uint32Array(counter.buffer, counter.byteOffset, 4);
+  // Read counter at position 0 as LE u32
+  let ctrNum = c32[0];
+  const srcLen = src.length;
+
+  // Process full 16-byte blocks
+  let offset = 0;
+  // Encrypt first counter block
+  let { s0, s1, s2, s3 } = encryptLE(xk, c32[0], c32[1], c32[2], c32[3]);
+
+  while (offset + BLOCK_SIZE <= srcLen) {
+    // Write keystream as LE u32 bytes
+    dst[offset]      = src[offset]      ^ (s0 & 0xff);
+    dst[offset + 1]  = src[offset + 1]  ^ ((s0 >>> 8) & 0xff);
+    dst[offset + 2]  = src[offset + 2]  ^ ((s0 >>> 16) & 0xff);
+    dst[offset + 3]  = src[offset + 3]  ^ ((s0 >>> 24) & 0xff);
+    dst[offset + 4]  = src[offset + 4]  ^ (s1 & 0xff);
+    dst[offset + 5]  = src[offset + 5]  ^ ((s1 >>> 8) & 0xff);
+    dst[offset + 6]  = src[offset + 6]  ^ ((s1 >>> 16) & 0xff);
+    dst[offset + 7]  = src[offset + 7]  ^ ((s1 >>> 24) & 0xff);
+    dst[offset + 8]  = src[offset + 8]  ^ (s2 & 0xff);
+    dst[offset + 9]  = src[offset + 9]  ^ ((s2 >>> 8) & 0xff);
+    dst[offset + 10] = src[offset + 10] ^ ((s2 >>> 16) & 0xff);
+    dst[offset + 11] = src[offset + 11] ^ ((s2 >>> 24) & 0xff);
+    dst[offset + 12] = src[offset + 12] ^ (s3 & 0xff);
+    dst[offset + 13] = src[offset + 13] ^ ((s3 >>> 8) & 0xff);
+    dst[offset + 14] = src[offset + 14] ^ ((s3 >>> 16) & 0xff);
+    dst[offset + 15] = src[offset + 15] ^ ((s3 >>> 24) & 0xff);
+
+    offset += BLOCK_SIZE;
+
+    // Increment counter and encrypt next block
+    ctrNum = (ctrNum + 1) >>> 0;
+    c32[0] = ctrNum;
+    ({ s0, s1, s2, s3 } = encryptLE(xk, c32[0], c32[1], c32[2], c32[3]));
+  }
+
+  // Handle remaining bytes (< 16)
+  if (offset < srcLen) {
+    const ks = new Uint8Array(16);
+    const ks32 = new Uint32Array(ks.buffer);
+    ks32[0] = s0; ks32[1] = s1; ks32[2] = s2; ks32[3] = s3;
+    for (let i = 0; offset + i < srcLen; i++) {
+      dst[offset + i] = src[offset + i] ^ ks[i];
+    }
+  }
+
+  return dst;
 }
 
 // --- GCM-SIV helpers ---
-
-function getNRounds(key: Uint8Array): number {
-  return key.length / 4 + 6;
-}
-
-function aesEcb(keySchedule: number[], nRounds: number, input: Uint8Array): Uint8Array {
-  const out = new Uint8Array(input);
-  aesEncryptBlock(out, keySchedule, nRounds);
-  return out;
-}
-
-function incrementCounter(counter: Uint8Array): void {
-  for (let i = 15; i >= 0; i--) {
-    if (++counter[i] !== 0) break;
-  }
-}
 
 function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -198,28 +226,115 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-function deriveKey(
-  keySchedule: number[],
-  nRounds: number,
+// Derive authKey and encKey using LE AES (matching noble-ciphers deriveKeys).
+// Layout: s0=counter (LE u32), s1..s3 = nonce words (LE u32).
+// Output words are written as LE u32 to the derived key bytes.
+function deriveKeys(
+  xk: Uint32Array,
+  keyLength: number,
   nonce: Uint8Array,
-  mask: number,
-): Uint8Array {
-  const block = new Uint8Array(BLOCK_SIZE);
-  block.set(nonce);
-  block[15] = mask;
-  return aesEcb(keySchedule, nRounds, block);
+): { authKey: Uint8Array; encKey: Uint32Array } {
+  const authKey = new Uint8Array(16);
+  const encKey = new Uint8Array(keyLength);
+  const authKey32 = new Uint32Array(authKey.buffer);
+  const encKey32 = new Uint32Array(encKey.buffer);
+
+  // Read nonce as LE u32 words
+  const n0 =
+    (nonce[0]) | (nonce[1] << 8) | (nonce[2] << 16) | (nonce[3] << 24);
+  const n1 =
+    (nonce[4]) | (nonce[5] << 8) | (nonce[6] << 16) | (nonce[7] << 24);
+  const n2 =
+    (nonce[8]) | (nonce[9] << 8) | (nonce[10] << 16) | (nonce[11] << 24);
+
+  // s0 = counter (starts at 0), s1..s3 = nonce
+  let s0 = 0;
+  const s1 = n0;
+  const s2 = n1;
+  const s3 = n2;
+
+  // Derive authKey (16 bytes = 4 LE u32 words = 2 encrypt calls)
+  for (let i = 0; i < 4; i += 2) {
+    const { s0: o0, s1: o1 } = encryptLE(xk, s0, s1, s2, s3);
+    authKey32[i] = o0;
+    authKey32[i + 1] = o1;
+    s0 = (s0 + 1) >>> 0;
+  }
+
+  // Derive encKey (16 or 32 bytes)
+  const encWords = keyLength / 4;
+  for (let i = 0; i < encWords; i += 2) {
+    const { s0: o0, s1: o1 } = encryptLE(xk, s0, s1, s2, s3);
+    encKey32[i] = o0;
+    if (i + 1 < encWords) encKey32[i + 1] = o1;
+    s0 = (s0 + 1) >>> 0;
+  }
+
+  return { authKey, encKey: expandKeyLE(encKey) };
 }
 
-function deriveMessageKey(
-  keySchedule: number[],
-  nRounds: number,
-  siv: Uint8Array,
+// Compute tag: POLYVAL(authKey, AAD || data || lengths), XOR with nonce, clear bit 127, encrypt
+function computeTag(
+  authKey: Uint8Array,
+  encKeySchedule: Uint32Array,
+  nonce: Uint8Array,
+  data: Uint8Array,
+  aad?: Uint8Array,
 ): Uint8Array {
-  const key = new Uint8Array(BLOCK_SIZE);
-  for (let i = 0; i < BLOCK_SIZE; i++) {
-    key[i] = siv[i] ^ siv[BLOCK_SIZE + i];
+  const poly = new POLYVAL(authKey);
+  if (aad && aad.length > 0) {
+    poly.update(aad);
   }
-  return aesEcb(keySchedule, nRounds, key);
+  poly.update(data);
+
+  // Length block: AAD length in bits (u64 LE) || data length in bits (u64 LE)
+  const lengthBlock = new Uint8Array(16);
+  const aadBits = aad ? aad.length * 8 : 0;
+  const dataBits = data.length * 8;
+  // AAD bits as LE u64
+  lengthBlock[0] = aadBits & 0xff;
+  lengthBlock[1] = (aadBits >>> 8) & 0xff;
+  lengthBlock[2] = (aadBits >>> 16) & 0xff;
+  lengthBlock[3] = (aadBits >>> 24) & 0xff;
+  // bytes 4-7 = 0 (no BigInt support for >2^32)
+  // Data bits as LE u64
+  lengthBlock[8] = dataBits & 0xff;
+  lengthBlock[9] = (dataBits >>> 8) & 0xff;
+  lengthBlock[10] = (dataBits >>> 16) & 0xff;
+  lengthBlock[11] = (dataBits >>> 24) & 0xff;
+  // bytes 12-15 = 0
+  poly.update(lengthBlock);
+
+  const tag = poly.digest();
+
+  // XOR first 12 bytes with nonce
+  for (let i = 0; i < 12; i++) {
+    tag[i] ^= nonce[i];
+  }
+  tag[15] &= 0x7f; // Clear bit 127
+
+  // Encrypt tag as block using LE AES
+  const t32 = new Uint32Array(tag.buffer);
+  const { s0, s1, s2, s3 } = encryptLE(
+    encKeySchedule, t32[0], t32[1], t32[2], t32[3],
+  );
+  t32[0] = s0;
+  t32[1] = s1;
+  t32[2] = s2;
+  t32[3] = s3;
+
+  return tag;
+}
+
+// CTR encrypt/decrypt using tag as initial counter (matching noble-ciphers processSiv)
+function processSiv(
+  encKeySchedule: Uint32Array,
+  tag: Uint8Array,
+  input: Uint8Array,
+): Uint8Array {
+  const counter = new Uint8Array(tag);
+  counter[15] |= 0x80; // Force highest bit
+  return ctr32LE(encKeySchedule, counter, input);
 }
 
 // --- Public API ---
@@ -229,52 +344,21 @@ export function aesGcmSivEncrypt(
   key: Uint8Array,
   nonce: Uint8Array,
 ): Uint8Array {
-  const keySchedule = expandKey(key);
-  const nRounds = getNRounds(key);
+  const xk = expandKeyLE(key);
 
-  // Derive mask key and nonce key
-  const maskKey = deriveKey(keySchedule, nRounds, nonce, 0x80);
-  const nonceMask = deriveKey(keySchedule, nRounds, nonce, 0x00);
+  // Derive auth key and encryption key
+  const { authKey, encKey } = deriveKeys(xk, key.length, nonce);
 
-  // Compute POLYVAL hash
-  const polyval = new POLYVAL(maskKey);
-  polyval.update(data);
-  const hash = polyval.digest();
+  // Compute tag
+  const tag = computeTag(authKey, encKey, nonce, data, undefined);
 
-  // XOR with nonce mask and encrypt to get tag
-  for (let i = 0; i < BLOCK_SIZE; i++) {
-    hash[i] ^= nonceMask[i];
-  }
-  const tag = aesEcb(keySchedule, nRounds, hash);
+  // CTR encrypt plaintext using tag as counter
+  const ciphertext = processSiv(encKey, tag, data);
 
-  // SIV = hash || tag (nonce || tag)
-  const siv = new Uint8Array(32);
-  siv.set(nonce);
-  siv.set(tag, BLOCK_SIZE);
-
-  // Derive message key from SIV
-  const msgKeySchedule = expandKey(deriveMessageKey(keySchedule, nRounds, siv));
-  const msgNRounds = 10;
-
-  // CTR encryption
-  const counter = new Uint8Array(BLOCK_SIZE);
-  counter.set(siv.slice(0, BLOCK_SIZE));
-  counter[BLOCK_SIZE - 1] = 1;
-
-  const ciphertext = new Uint8Array(data.length);
-  for (let i = 0; i < data.length; i += BLOCK_SIZE) {
-    const keystream = aesEcb(msgKeySchedule, msgNRounds, counter);
-    const len = Math.min(BLOCK_SIZE, data.length - i);
-    for (let j = 0; j < len; j++) {
-      ciphertext[i + j] = data[i + j] ^ keystream[j];
-    }
-    incrementCounter(counter);
-  }
-
-  // Return ciphertext || tag (last 16 bytes of SIV)
+  // Return ciphertext || tag (matching noble: tag appended at end)
   const result = new Uint8Array(ciphertext.length + TAG_LENGTH);
   result.set(ciphertext, 0);
-  result.set(siv.slice(BLOCK_SIZE), ciphertext.length);
+  result.set(tag, ciphertext.length);
   return result;
 }
 
@@ -290,45 +374,16 @@ export function aesGcmSivDecrypt(
   const ciphertext = data.slice(0, data.length - TAG_LENGTH);
   const receivedTag = data.slice(data.length - TAG_LENGTH);
 
-  const keySchedule = expandKey(key);
-  const nRounds = getNRounds(key);
+  const xk = expandKeyLE(key);
 
-  // Reconstruct SIV from nonce and received tag
-  const siv = new Uint8Array(32);
-  siv.set(nonce);
-  siv.set(receivedTag, BLOCK_SIZE);
+  // Derive auth key and encryption key
+  const { authKey, encKey } = deriveKeys(xk, key.length, nonce);
 
-  // Derive message key from SIV
-  const msgKeySchedule = expandKey(deriveMessageKey(keySchedule, nRounds, siv));
-  const msgNRounds = 10;
-
-  // CTR decryption
-  const counter = new Uint8Array(BLOCK_SIZE);
-  counter.set(siv.slice(0, BLOCK_SIZE));
-  counter[BLOCK_SIZE - 1] = 1;
-
-  const plaintext = new Uint8Array(ciphertext.length);
-  for (let i = 0; i < ciphertext.length; i += BLOCK_SIZE) {
-    const keystream = aesEcb(msgKeySchedule, msgNRounds, counter);
-    const len = Math.min(BLOCK_SIZE, ciphertext.length - i);
-    for (let j = 0; j < len; j++) {
-      plaintext[i + j] = ciphertext[i + j] ^ keystream[j];
-    }
-    incrementCounter(counter);
-  }
+  // CTR decrypt to get plaintext
+  const plaintext = processSiv(encKey, receivedTag, ciphertext);
 
   // Verify tag
-  const maskKey = deriveKey(keySchedule, nRounds, nonce, 0x80);
-  const nonceMask = deriveKey(keySchedule, nRounds, nonce, 0x00);
-
-  const polyval = new POLYVAL(maskKey);
-  polyval.update(plaintext);
-  const hash = polyval.digest();
-
-  for (let i = 0; i < BLOCK_SIZE; i++) {
-    hash[i] ^= nonceMask[i];
-  }
-  const computedTag = aesEcb(keySchedule, nRounds, hash);
+  const computedTag = computeTag(authKey, encKey, nonce, plaintext, undefined);
 
   if (!constantTimeEqual(computedTag, receivedTag)) {
     throw new Error("AES-GCM-SIV: authentication failed");
