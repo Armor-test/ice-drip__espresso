@@ -20,6 +20,7 @@
     "@noble/ciphers": "^2.2.0",
     "@noble/hashes": "^2.2.0",
     "@rstest/core": "^0.10.6",
+    "@rstest/coverage-istanbul": "^0.10.6",
     "@types/crypto-js": "^4.2.2",
     "crypto-js": "^4.2.0",
     "typescript": "^6.0.3"
